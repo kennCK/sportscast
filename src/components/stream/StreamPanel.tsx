@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Radio, Settings, ChevronDown, ChevronUp, Eye, EyeOff,
+  Settings, ChevronDown, ChevronUp, Eye, EyeOff,
   Video, VideoOff, Mic, MicOff, Download, AlertCircle, CheckCircle2, Loader2,
 } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
@@ -9,7 +9,7 @@ import { useWhipStream, youtubeWhipUrl } from '../../hooks/useWhipStream';
 import { RtmpRelayModal } from './RtmpRelayModal';
 import { Button } from '../ui/Button';
 import { Toggle } from '../ui/Toggle';
-import { type StreamPlatform } from '../../types/studio';
+import { type StreamPlatform, type StreamTarget } from '../../types/studio';
 
 const PLATFORM_CONFIG: Record<StreamPlatform, { label: string; color: string; icon: React.ReactNode; placeholder: string; supportsWhip: boolean }> = {
   youtube: {
@@ -26,7 +26,11 @@ const PLATFORM_CONFIG: Record<StreamPlatform, { label: string; color: string; ic
   facebook: {
     label: 'Facebook Live',
     color: '#1877f2',
-    icon: <Radio size={14} />,
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M24 12.073C24 5.404 18.628 0 12 0S0 5.404 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047v-2.66c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.491 0-1.956.93-1.956 1.885v2.266h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"/>
+      </svg>
+    ),
     placeholder: 'xxxxxxxxxxxxxxxxxxxx',
     supportsWhip: false,
   },
@@ -53,6 +57,11 @@ function formatDuration(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function isWhipTarget(target: StreamTarget) {
+  return target.platform === 'youtube' ||
+    (target.platform === 'custom' && target.rtmpUrl.trim().toLowerCase().startsWith('https://'));
+}
+
 export function StreamPanel() {
   const { state, dispatch, canvasRef } = useStudio();
   const { isRecording, startRecording, stopRecording } = useRecorder({
@@ -70,12 +79,11 @@ export function StreamPanel() {
   const [showKeys, setShowKeys] = useState<Record<number, boolean>>({});
   const [expandedTarget, setExpandedTarget] = useState<number | null>(0);
   const [showSettings, setShowSettings] = useState(false);
-  const [showRtmpModal, setShowRtmpModal] = useState(false);
+  const [rtmpModalOpen, setRtmpModalOpen] = useState(false);
 
   const liveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Live duration timer
   useEffect(() => {
     if (state.isLive) {
       liveTimerRef.current = setInterval(() => dispatch({ type: 'TICK_LIVE_DURATION' }), 1000);
@@ -85,7 +93,6 @@ export function StreamPanel() {
     return () => { if (liveTimerRef.current) clearInterval(liveTimerRef.current); };
   }, [state.isLive, dispatch]);
 
-  // Recording duration timer
   useEffect(() => {
     if (isRecording) {
       recTimerRef.current = setInterval(() => dispatch({ type: 'TICK_RECORDING_DURATION' }), 1000);
@@ -108,21 +115,27 @@ export function StreamPanel() {
       return;
     }
 
-    const youtubeTarget = enabledTargets.find(t => t.platform === 'youtube');
-    const rtmpTargets = enabledTargets.filter(t => t.platform === 'facebook' || t.platform === 'custom');
+    const whipTargets = enabledTargets.filter(isWhipTarget);
+    const rtmpTargets = enabledTargets.filter(t => !isWhipTarget(t));
 
-    // YouTube → WHIP (native browser streaming)
-    if (youtubeTarget) {
-      const url = youtubeWhipUrl(youtubeTarget.streamKey);
+    // Start WHIP streams (YouTube + custom HTTPS endpoints)
+    let anyStarted = false;
+    for (const target of whipTargets) {
+      const url = target.platform === 'youtube'
+        ? youtubeWhipUrl(target.streamKey)
+        : target.rtmpUrl.trim();
       const ok = await whip.start(url);
-      if (ok) dispatch({ type: 'SET_LIVE', value: true });
+      if (ok) anyStarted = true;
     }
 
-    // Facebook / Custom RTMP → relay required
+    // For RTMP targets (Facebook, custom RTMP), show relay modal
     if (rtmpTargets.length > 0) {
-      setShowRtmpModal(true);
-      // Mark as "live" from a UI standpoint so user knows to start OBS
-      if (!state.isLive) dispatch({ type: 'SET_LIVE', value: true });
+      setRtmpModalOpen(true);
+      anyStarted = true;
+    }
+
+    if (anyStarted) {
+      dispatch({ type: 'SET_LIVE', value: true });
     }
   };
 
@@ -137,8 +150,8 @@ export function StreamPanel() {
     }
   };
 
-  const rtmpTargetsForModal = state.streamTargets.filter(
-    t => (t.platform === 'facebook' || t.platform === 'custom') && t.enabled
+  const rtmpTargets = state.streamTargets.filter(t =>
+    (t.platform === 'facebook' || (t.platform === 'custom' && !t.rtmpUrl.trim().toLowerCase().startsWith('https://'))) && t.enabled
   );
 
   return (
@@ -172,31 +185,28 @@ export function StreamPanel() {
           </div>
         </div>
 
-        {/* WHIP status (YouTube streaming) */}
+        {/* WHIP stream status */}
         {whip.status !== 'idle' && (
-          <div className="mx-3 mb-2">
+          <div className="mx-3 mb-2 space-y-1">
             {whip.status === 'connecting' && (
               <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300">
                 <Loader2 size={12} className="animate-spin shrink-0" />
-                Connecting to YouTube via WHIP…
+                Connecting stream…
               </div>
             )}
             {whip.status === 'live' && (
               <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-500/10 border border-green-500/20 text-xs text-green-300">
                 <CheckCircle2 size={12} className="shrink-0" />
-                YouTube stream active (WebRTC/WHIP)
+                Stream active
               </div>
             )}
             {whip.status === 'error' && (
               <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-300 space-y-1">
                 <div className="flex items-center gap-2">
                   <AlertCircle size={12} className="shrink-0" />
-                  <span className="font-medium">YouTube WHIP failed</span>
+                  <span className="font-medium">Stream error</span>
                 </div>
                 <p className="text-red-400/70 leading-relaxed">{whip.error}</p>
-                <p className="text-slate-500 leading-relaxed">
-                  Make sure your broadcast is <strong className="text-slate-400">active</strong> in YouTube Studio before going live here.
-                </p>
               </div>
             )}
           </div>
@@ -251,10 +261,10 @@ export function StreamPanel() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <span className="text-xs font-medium text-slate-300">{cfg.label}</span>
-                    {!cfg.supportsWhip && (
+                    {!isWhipTarget(target) && (
                       <span className="ml-1.5 text-xs text-amber-500/70">needs relay</span>
                     )}
-                    {cfg.supportsWhip && (
+                    {isWhipTarget(target) && (
                       <span className="ml-1.5 text-xs text-green-500/70">WHIP</span>
                     )}
                   </div>
@@ -273,7 +283,6 @@ export function StreamPanel() {
 
                 {isExpanded && (
                   <div className="px-3 pb-3 space-y-2 border-t border-white/5 pt-2.5">
-                    {/* Protocol badge */}
                     {cfg.supportsWhip ? (
                       <div className="flex items-center gap-1.5 text-xs text-green-400">
                         <CheckCircle2 size={11} />
@@ -288,13 +297,18 @@ export function StreamPanel() {
 
                     {target.platform === 'custom' && (
                       <div>
-                        <label className="text-xs text-slate-500 mb-1 block">RTMP URL</label>
+                        <label className="text-xs text-slate-500 mb-1 block">RTMP / WHIP Endpoint</label>
                         <input
                           value={target.rtmpUrl}
                           onChange={e => dispatch({ type: 'UPDATE_STREAM_TARGET', index: idx, patch: { rtmpUrl: e.target.value } })}
-                          placeholder="rtmp://your-server/live"
+                          placeholder="https://relay.example.com/whip/your-stream-key"
                           className="w-full bg-[#0a0a12] border border-white/10 rounded px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
                         />
+                        {target.rtmpUrl.trim().toLowerCase().startsWith('https://') && (
+                          <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                            This destination is configured as a WHIP relay. The browser can stream directly to the relay and it will forward RTMP to your platform.
+                          </p>
+                        )}
                       </div>
                     )}
                     {target.platform !== 'custom' && (
@@ -413,9 +427,9 @@ export function StreamPanel() {
       </div>
 
       <RtmpRelayModal
-        open={showRtmpModal}
-        onClose={() => setShowRtmpModal(false)}
-        targets={rtmpTargetsForModal}
+        open={rtmpModalOpen}
+        onClose={() => setRtmpModalOpen(false)}
+        targets={rtmpTargets}
       />
     </div>
   );

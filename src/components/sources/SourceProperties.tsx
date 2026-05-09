@@ -77,7 +77,7 @@ export function SourceProperties() {
 
       {/* Options */}
       <div className="space-y-2">
-        {(src.type === 'camera' || src.type === 'screen') && (
+        {(src.type === 'camera' || src.type === 'external-camera' || src.type === 'screen') && (
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs text-slate-400">
               <FlipHorizontal size={11} className="text-slate-500" />

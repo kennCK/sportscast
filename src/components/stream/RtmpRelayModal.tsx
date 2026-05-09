@@ -72,8 +72,11 @@ export function RtmpRelayModal({ open, onClose, targets }: Props) {
         <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
           <p className="text-xs text-amber-200 leading-relaxed">
             <strong>Browser limitation:</strong> Facebook Live and RTMP servers require the <span className="font-mono">RTMP</span> protocol,
-            which browsers cannot use directly. You need a relay — either OBS (free) or a cloud service like Restream.
-            Your canvas feed will still render here in real-time; the relay just forwards it.
+            which browsers cannot use directly. You need a relay — either OBS (free) or a cloud service that accepts a browser WebRTC/WHIP stream and forwards it to RTMP.
+            Your canvas feed still renders here in real-time; the relay just forwards it.
+          </p>
+          <p className="text-xs text-amber-200 leading-relaxed">
+            For custom relay services, enter a WHIP endpoint URL as the destination in the custom target field.
           </p>
         </div>
 

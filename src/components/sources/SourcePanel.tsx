@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Plus, Eye, EyeOff, Trash2, ArrowUp, ArrowDown,
-  Camera, Monitor, Globe, BarChart2, Edit3, Check, X,
+  Camera, Monitor, Globe, BarChart2, Edit3, Check, X, Video,
 } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { AddSourceModal } from './AddSourceModal';
@@ -11,6 +11,7 @@ import { Button } from '../ui/Button';
 
 const TYPE_ICONS = {
   camera: Camera,
+  'external-camera': Video,
   screen: Monitor,
   overlay: Globe,
   scoreboard: BarChart2,
@@ -19,6 +20,7 @@ const TYPE_ICONS = {
 
 const TYPE_COLORS = {
   camera: '#6366f1',
+  'external-camera': '#8b5cf6',
   screen: '#0ea5e9',
   overlay: '#10b981',
   scoreboard: '#f59e0b',

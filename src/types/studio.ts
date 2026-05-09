@@ -1,4 +1,4 @@
-export type SourceType = 'camera' | 'screen' | 'overlay' | 'image' | 'scoreboard';
+export type SourceType = 'camera' | 'external-camera' | 'screen' | 'overlay' | 'image' | 'scoreboard';
 
 export interface CanvasSource {
   id: string;

@@ -148,7 +148,7 @@ export function useCanvasRenderer({
 
       ctx.save();
 
-      if (src.type === 'camera' || src.type === 'screen') {
+      if (src.type === 'camera' || src.type === 'external-camera' || src.type === 'screen') {
         const video = videoRefs.current?.get(src.id);
         if (video && video.readyState >= 2) {
           if (src.mirror) {
@@ -166,7 +166,7 @@ export function useCanvasRenderer({
           ctx.font = '24px Inter, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(
-            src.type === 'camera' ? 'Camera Loading...' : 'Screen Share Loading...',
+            src.type === 'camera' ? 'Camera Loading...' : src.type === 'external-camera' ? 'External Camera Loading...' : 'Screen Share Loading...',
             src.x + src.width / 2,
             src.y + src.height / 2
           );

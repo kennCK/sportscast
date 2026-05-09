@@ -134,6 +134,7 @@ interface StudioContextValue {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   videoRefs: RefObject<Map<string, HTMLVideoElement>>;
   addCamera: (deviceId: string, name: string) => Promise<CanvasSource | null>;
+  addExternalCamera: (deviceId: string, name: string) => Promise<CanvasSource | null>;
   addScreenShare: (name: string) => Promise<CanvasSource | null>;
   addOverlay: (url: string, name: string) => CanvasSource;
   addScoreboard: (name: string) => CanvasSource;
@@ -190,6 +191,39 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         id,
         name,
         type: 'camera',
+        stream,
+        deviceId,
+        x: 0,
+        y: 0,
+        width: CANVAS_WIDTH,
+        height: CANVAS_HEIGHT,
+        visible: true,
+        muted: false,
+        zIndex: 0,
+        mirror: false,
+        volume: 1,
+      };
+      const video = await createHiddenVideo(stream);
+      videoRefs.current.set(id, video);
+      dispatch({ type: 'ADD_SOURCE', source });
+      return source;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const addExternalCamera = useCallback(async (deviceId: string, name: string): Promise<CanvasSource | null> => {
+    try {
+      const constraints: MediaStreamConstraints = {
+        video: deviceId ? { deviceId: { exact: deviceId } } : true,
+        audio: false,
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const id = `external-camera-${Date.now()}`;
+      const source: CanvasSource = {
+        id,
+        name,
+        type: 'external-camera',
         stream,
         deviceId,
         x: 0,
@@ -306,6 +340,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       canvasRef,
       videoRefs,
       addCamera,
+      addExternalCamera,
       addScreenShare,
       addOverlay,
       addScoreboard,
